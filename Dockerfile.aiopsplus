@@ -1,7 +1,9 @@
-# 在社区版原镜像上仅替换本分支修改的认证模块。保留原启动脚本和版本信息。
+# 仅将本分支修改的运行时模块覆盖到同版本官方 Core。
 ARG BASE_IMAGE=ghcr.io/jumpserver/core:v5.2.1-ce
 FROM ${BASE_IMAGE}
-COPY apps/authentication/middleware.py apps/authentication/mixins.py /opt/jumpserver/apps/authentication/
-COPY apps/authentication/backends/passkey/api.py apps/authentication/backends/passkey/fido.py /opt/jumpserver/apps/authentication/backends/passkey/
-RUN python -m compileall -q -f apps/authentication/middleware.py apps/authentication/mixins.py \
-    apps/authentication/backends/passkey/api.py apps/authentication/backends/passkey/fido.py
+COPY apps/authentication/middleware.py apps/authentication/mixins.py apps/authentication/permissions.py apps/authentication/
+COPY apps/authentication/urls/api_urls.py apps/authentication/urls/
+COPY apps/authentication/api/confirm.py apps/authentication/api/
+COPY apps/authentication/backends/oidc/binding.py apps/authentication/backends/oidc/urls.py apps/authentication/backends/oidc/
+COPY apps/authentication/backends/passkey/api.py apps/authentication/backends/passkey/fido.py apps/authentication/backends/passkey/
+RUN python -m compileall -q -f apps/authentication

@@ -147,6 +147,7 @@ class UserConfirmationViewSet(JMSGenericViewSet):
         if ok:
             request.session['CONFIRM_LEVEL'] = ConfirmType.values.index(confirm_type) + 1
             request.session['CONFIRM_TYPE'] = confirm_type
+            request.session['CONFIRM_MFA_METHOD'] = mfa_type if confirm_type == ConfirmType.MFA else None
             # Reusing a recent login must not renew the original five-minute window.
             confirmed_at = backend.login_timestamp if backend.name == ConfirmType.RELOGIN else time.time()
             request.session['CONFIRM_TIME'] = int(confirmed_at)

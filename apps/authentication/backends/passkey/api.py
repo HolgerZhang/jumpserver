@@ -117,6 +117,7 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
             request.session['CONFIRM_LEVEL'] = ConfirmType.values.index('mfa') + 1
             request.session['CONFIRM_TIME'] = int(time.time())
             request.session['CONFIRM_TYPE'] = ConfirmType.MFA
+            request.session['CONFIRM_MFA_METHOD'] = MFAType.Passkey.value
             request.session['CONFIRM_USER_ID'] = str(request.user.pk)
             request.session.pop('passkey_confirm_mfa', None)
             return Response('ok')

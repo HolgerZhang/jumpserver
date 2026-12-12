@@ -1,0 +1,4 @@
+ARG BASE_IMAGE=ghcr.io/jumpserver/web:v5.2.1-ce
+FROM ${BASE_IMAGE}
+RUN rm -rf /opt/lina
+COPY lina/ /opt/lina/

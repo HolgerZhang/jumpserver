@@ -22,6 +22,9 @@ class UserConfirmation(permissions.BasePermission):
         if not settings.SECURITY_VIEW_AUTH_NEED_MFA:
             return True
 
+        return self.check_confirmation(request)
+
+    def check_confirmation(self, request):
         session = getattr(request, 'session', {})
         confirm_user_id = session.get('CONFIRM_USER_ID')
         if not request.user.is_authenticated or \

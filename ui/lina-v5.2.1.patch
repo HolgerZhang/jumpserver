@@ -1,0 +1,104 @@
+diff --git a/src/components/Apps/UserConfirmDialog/index.vue b/src/components/Apps/UserConfirmDialog/index.vue
+index fb22f18..2745dba 100644
+--- a/src/components/Apps/UserConfirmDialog/index.vue
++++ b/src/components/Apps/UserConfirmDialog/index.vue
+@@ -246,7 +246,10 @@ export default {
+                 this.visible = true
+               })
+           }
+-          this.subTypeChoices = data.content
++          this.subTypeChoices =
++            response.config?.url === '/api/v1/authentication/aiops-binding/'
++              ? data.content.filter(({ name }) => ['otp', 'passkey'].includes(name))
++              : data.content
+           const defaultSubType = this.subTypeChoices.filter((item) => !item.disabled)[0]
+           this.subTypeSelected = defaultSubType.name
+           this.inputPlaceholder = defaultSubType.placeholder
+diff --git a/src/i18n/langs/en.json b/src/i18n/langs/en.json
+index 3e9e690..e3dd40a 100644
+--- a/src/i18n/langs/en.json
++++ b/src/i18n/langs/en.json
+@@ -4060,7 +4060,23 @@
+     "PasswordUpdated": "Lock password saved. You are still signed in; use the new password next time you unlock.",
+     "ResetDefault": "Reset to default"
+   },
++  "AIOpsBinding": {
++    "account": "JumpServer account",
++    "loading": "Checking your account…",
++    "button": "Link AIOps+ single sign-on",
++    "available": "Confirm with a passkey or authenticator, then sign in to your own AIOps+ account. Linking grants JumpServer access and keeps your existing assets and permissions.",
++    "bound": "Linked to AIOps+. Use the application portal or OpenID to sign in.",
++    "revoked": "Linked, but SSO access has been revoked. Contact your administrator to restore access.",
++    "need_mfa": "Enable MFA and set up a passkey or authenticator first, then return here.",
++    "unavailable": "Unable to check the link. Try again later.",
++    "disabled": "Linking is unavailable for this account.",
++    "cancelled": "Authorization cancelled. Your account is unchanged.",
++    "expired": "The request expired. Confirm your identity again.",
++    "failed": "Linking did not complete. Refresh to check the current status.",
++    "conflict": "An account is already linked. Contact your administrator."
++  },
+   "PersonalSecurity": {
++    "AIOps": "AIOps+ SSO",
+     "Title": "Security settings",
+     "Client": "Client",
+     "Web": "Web",
+diff --git a/src/i18n/langs/zh.json b/src/i18n/langs/zh.json
+index 72223eb..720fd05 100644
+--- a/src/i18n/langs/zh.json
++++ b/src/i18n/langs/zh.json
+@@ -4054,7 +4054,23 @@
+     "PasswordUpdated": "锁屏密码已保存，当前登录保持有效，下次解锁请使用新密码。",
+     "ResetDefault": "重置为默认值"
+   },
++  "AIOpsBinding": {
++    "account": "当前 JumpServer 账号",
++    "loading": "正在检查绑定状态…",
++    "button": "绑定 AIOps+ 单点登录",
++    "available": "先用已绑定的 Passkey 或身份验证器确认身份，再登录本人的 AIOps+ 账号。绑定成功后将自动开通 JumpServer，保留原账号和资产权限。",
++    "bound": "已绑定 AIOps+，可从应用门户或登录页的 OpenID 入口登录。",
++    "revoked": "账号已绑定，管理员已撤回单点登录权限。如需恢复，请联系管理员。",
++    "need_mfa": "请先启用多因素认证并设置 Passkey 或身份验证器，然后返回此页。",
++    "unavailable": "暂时无法查询绑定状态，请稍后重试。",
++    "disabled": "此账号暂不支持自助绑定。",
++    "cancelled": "授权已取消，原账号不受影响。",
++    "expired": "绑定请求已过期，请重新确认身份。",
++    "failed": "绑定请求未完成，请刷新页面核对状态。",
++    "conflict": "账号已有其他绑定，请联系管理员核对。"
++  },
+   "PersonalSecurity": {
++    "AIOps": "AIOps+ 单点登录",
+     "Title": "安全设置",
+     "Client": "客户端",
+     "Web": "Web 端",
+diff --git a/src/views/profile/Security/index.vue b/src/views/profile/Security/index.vue
+index 8dbd937..2d9fe1a 100644
+--- a/src/views/profile/Security/index.vue
++++ b/src/views/profile/Security/index.vue
+@@ -7,8 +7,9 @@
+       :closable="false"
+     />
+     <keep-alive v-else>
++      <AIOpsBinding v-if="config.activeMenu === 'AIOps'" />
+       <SessionPreferences
+-        v-if="['Client', 'Web'].includes(config.activeMenu)"
++        v-else-if="['Client', 'Web'].includes(config.activeMenu)"
+         :key="config.activeMenu"
+         :scope="config.activeMenu"
+       />
+@@ -23,11 +24,15 @@
+ <script>
+ import { GenericDetailPage } from '@/layout/components'
+ import UserPasswordSettings from './UserPasswordSettings.vue'
++import AIOpsBinding from './AIOpsBinding.vue'
+ import SessionPreferences from './SessionPreferences.vue'
+ export default {
+-  components: { GenericDetailPage, UserPasswordSettings, SessionPreferences },
++  components: { GenericDetailPage, UserPasswordSettings, SessionPreferences, AIOpsBinding },
+   data() {
+     const tabs = ['Web', 'Client', 'LockPassword', 'FileEncryption']
++    if (!['holger', 'admin'].includes(this.$store.state.users.profile.username.toLowerCase())) {
++      tabs.push('AIOps')
++    }
+     return {
+       user: this.$store.state.users.profile,
+       config: {

@@ -11,8 +11,10 @@
 from django.urls import path
 
 from . import views
+from .binding import BindingCallback
 
 urlpatterns = [
+    path('bind/callback/', BindingCallback.as_view(), name='bind-callback'),
     path('login/', views.OIDCAuthRequestView.as_view(), name='login'),
     path('callback/', views.OIDCAuthCallbackView.as_view(), name='login-callback'),
     path('logout/', views.OIDCEndSessionView.as_view(), name='logout'),
