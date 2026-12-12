@@ -207,11 +207,23 @@ class OIDCAuthCodeBackend(OIDCBaseBackendMixin, RedirectAuthBackend, ModelBacken
                 return
 
         logger.debug(log_prompt.format('Get or create user from claims'))
-        user, created = self.get_or_create_user_from_claims(request, claims)
+        aiops = settings.AUTH_OPENID_CLIENT_ID == 'aiops-jms'
+        if aiops:
+            from .provisioning import ProvisionError, resolve_account, sync_name
+
+            try:
+                user = resolve_account(self, request, id_token, claims, access_token, nonce)
+            except ProvisionError as exc:
+                request.error_message = str(exc)
+                return
+        else:
+            user, created = self.get_or_create_user_from_claims(request, claims)
 
         logger.debug(log_prompt.format('Update or create oidc user'))
 
         if self.user_can_authenticate(user):
+            if aiops:
+                sync_name(user, id_token)
             logger.debug(log_prompt.format('OpenID user login success'))
             return user
         else:

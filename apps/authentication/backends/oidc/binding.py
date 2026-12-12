@@ -27,9 +27,12 @@ def client_secret():
     return os.getenv('JMS_BIND_CLIENT_SECRET', '')
 
 
+def reserved(username):
+    return not username or username.casefold() in ('admin', 'holger') or username != username.strip()
+
+
 def enabled(user):
-    return (settings.AUTH_OPENID and client_secret() and user.username.casefold() not in
-            ('admin', 'holger') and user.username == user.username.strip())
+    return settings.AUTH_OPENID and client_secret() and not reserved(user.username)
 
 
 def callback_uri(request):
