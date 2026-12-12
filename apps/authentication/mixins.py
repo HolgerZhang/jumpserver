@@ -320,6 +320,11 @@ class MFAMixin:
     get_user_from_session: Callable
     get_request_ip: Callable
 
+    @staticmethod
+    def is_oidc_login_mfa(session):
+        return (session.get('auth_mfa_required') and
+                session.get(BACKEND_SESSION_KEY) == settings.AUTH_BACKEND_OIDC_CODE)
+
     def _get_mfa_bind_url(self, user):
         # Only OTP supports enrollment before login; profile pages require authentication.
         otp_backend = user.get_mfa_backend_by_type(MFAType.OTP.value)

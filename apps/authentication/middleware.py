@@ -46,6 +46,16 @@ class WebSessionLockMiddleware(MiddlewareMixin):
         return None
 
 
+def _is_oidc_passkey_mfa(request):
+    if not mixins.MFAMixin.is_oidc_login_mfa(request.session):
+        return False
+    # 此处在视图解析前执行，精确匹配验证页面和 WebAuthn 挑战、提交接口。
+    return (
+        (request.method == 'GET' and request.path_info == reverse('api-auth:passkey-login')) or
+        (request.method in ('GET', 'POST') and request.path_info == reverse('api-auth:passkey-auth'))
+    )
+
+
 class MFAMiddleware:
     """
     这个 中间件 是用来全局拦截开启了 MFA 却没有认证的，如 OIDC, CAS，使用第三方库做的登录，直接 login 了，
@@ -60,7 +70,7 @@ class MFAMiddleware:
         # 若先执行 view，拒绝响应返回时写操作已经提交。
         if not request.session.get('auth_mfa_required') or request.user.is_anonymous:
             return self.get_response(request)
-        if is_logout_request(request):
+        if is_logout_request(request) or _is_oidc_passkey_mfa(request):
             return self.get_response(request)
 
         # 这个是 mfa 登录页需要的请求, 也得放出来, 用户其实已经在 CAS/OIDC 中完成登录了
@@ -137,6 +147,9 @@ class ThirdPartyLoginMiddleware:
             return render(request, 'authentication/auth_fail_flash_message_standalone.html', context)
         else:
             if request.session.get('auth_confirm_required'):
+                # 先完成 MFA，随后由 login-guard 继续原有登录审批。
+                if _is_oidc_passkey_mfa(request):
+                    return self.get_response(request)
                 guard_url = reverse('authentication:login-guard')
                 args = request.META.get('QUERY_STRING', '')
                 if args:

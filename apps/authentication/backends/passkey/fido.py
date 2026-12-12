@@ -75,8 +75,10 @@ def get_server(request=None):
     return Fido2Server(rp)
 
 
-def get_user_credentials(username):
+def get_user_credentials(username, *, active_only=False):
     user_passkeys = Passkey.objects.filter(user__username=username)
+    if active_only:
+        user_passkeys = user_passkeys.filter(is_active=True)
     return [AttestedCredentialData(websafe_decode(uk.token)) for uk in user_passkeys]
 
 
@@ -126,7 +128,7 @@ def register_complete(request):
     return passkey
 
 
-def auth_begin(request, discoverable=False):
+def auth_begin(request, discoverable=False, *, mfa_user=None):
     """
     开始 Passkey 认证。
 
@@ -138,22 +140,29 @@ def auth_begin(request, discoverable=False):
     credentials = []
 
     if not discoverable and request.user.is_authenticated:
-        credentials = get_user_credentials(request.user.username)
+        credentials = get_user_credentials(request.user.username, active_only=mfa_user is not None)
     auth_data, state = server.authenticate_begin(credentials)
+    if mfa_user is not None:
+        state['oidc_mfa_user_id'] = str(mfa_user.pk)
     request.session['fido2_state'] = state
     return auth_data
 
 
-def auth_complete(request):
+def auth_complete(request, *, mfa_user=None):
     state = request.session.pop('fido2_state', None)
     if not state:
         raise ValueError(_('No state found'))
+    if state.pop('oidc_mfa_user_id', None) != (str(mfa_user.pk) if mfa_user is not None else None):
+        raise ValueError(_('Auth failed'))
     server = get_server(request)
-    data = request.data.get("passkeys")
-    data = json.loads(data)
-    cid = data['id']
+    data = json.loads(request.data.get("passkeys") or '{}')
+    if not isinstance(data, dict) or not data.get('id'):
+        raise ValueError(_('Auth failed'))
 
-    key = Passkey.objects.filter(credential_id=cid, is_active=True).first()
+    keys = Passkey.objects.filter(credential_id=data['id'], is_active=True)
+    if mfa_user is not None:
+        keys = keys.filter(user=mfa_user)
+    key = keys.first()
     if not key:
         raise ValueError(_("This key is not registered"))
 
