@@ -14,6 +14,17 @@ from common.utils import gen_key_pair, gen_gm_key_pair
 from common.utils import get_request_ip
 
 
+def _is_oidc_passkey_mfa(request):
+    # OIDC 已建立会话，Passkey 二次验证仍需打开验证页并完成 WebAuthn。
+    match = request.resolver_match
+    if not match or not mixins.MFAMixin.is_oidc_login_mfa(request.session):
+        return False
+    return (
+        (match.view_name == 'api-auth:passkey-login' and request.method == 'GET') or
+        (match.view_name == 'api-auth:passkey-auth' and request.method in ('GET', 'POST'))
+    )
+
+
 class MFAMiddleware:
     """
     这个 中间件 是用来全局拦截开启了 MFA 却没有认证的，如 OIDC, CAS，使用第三方库做的登录，直接 login 了，
@@ -30,6 +41,9 @@ class MFAMiddleware:
             return response
         # 没有认证过，证明不是从 第三方 来的
         if request.user.is_anonymous:
+            return response
+
+        if _is_oidc_passkey_mfa(request):
             return response
 
         # 这个是 mfa 登录页需要的请求, 也得放出来, 用户其实已经在 CAS/OIDC 中完成登录了
@@ -101,6 +115,9 @@ class ThirdPartyLoginMiddleware(mixins.AuthMixin):
             return response
         else:
             if self.request.session.get('auth_confirm_required'):
+                # MFA 成功后仍由 login-guard 处理登录审批。
+                if _is_oidc_passkey_mfa(request):
+                    return response
                 guard_url = reverse('authentication:login-guard')
                 args = request.META.get('QUERY_STRING', '')
                 if args:

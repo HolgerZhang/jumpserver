@@ -1,19 +1,21 @@
 import time
 
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
+from authentication.errors import MFAFailedError
 from authentication.mixins import AuthMixin
 from common.api import JMSModelViewSet
 from .fido import register_begin, register_complete, auth_begin, auth_complete
 from .models import Passkey
 from .serializer import PasskeySerializer
-from ...const import ConfirmType
+from ...const import ConfirmType, MFAType, OTP_BIND_AFTER_MFA_SESSION_KEY
 from ...permissions import UserConfirmation
 from ...views import FlashMessageMixin
 
@@ -48,7 +50,7 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
     @action(methods=['get'], detail=False, url_path='login', permission_classes=[AllowAny])
     def login(self, request):
         confirm_mfa = request.GET.get('mfa')
-        if confirm_mfa:
+        if confirm_mfa and not self.is_oidc_login_mfa(request.session):
             request.session['passkey_confirm_mfa'] = '1'
         return render(request, 'authentication/passkey.html', {})
 
@@ -58,17 +60,40 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
 
     @action(methods=['get', 'post'], detail=False, url_path='auth', permission_classes=[AllowAny])
     def auth(self, request):
+        mfa_user = None
+        if self.is_oidc_login_mfa(request.session):
+            # 只验证本次 OIDC 登录的账号，保留原登录来源和后续审批流程。
+            request.session.pop('passkey_confirm_mfa', None)
+            mfa_user = request.user
+            if (not mfa_user.is_authenticated or str(mfa_user.pk) != request.session.get(SESSION_KEY)
+                    or not mfa_user.is_valid
+                    or not mfa_user.get_active_mfa_backend_by_type(MFAType.Passkey.value)
+                    or self.check_mfa_is_block(mfa_user.username, self.get_request_ip(), raise_exception=False)):
+                return redirect('authentication:login-mfa')
+
         if request.method == 'GET':
-            auth_data = auth_begin(request)
+            auth_data = auth_begin(request, mfa_user=mfa_user)
             return JsonResponse(dict(auth_data))
 
         try:
-            user = auth_complete(request)
+            user = auth_complete(request, mfa_user=mfa_user)
         except ValueError as e:
+            if mfa_user is not None:
+                failure = MFAFailedError(
+                    username=mfa_user.username, request=request, ip=self.get_request_ip(),
+                    mfa_type=MFAType.Passkey.value, error=str(e),
+                )
+                return render(request, 'authentication/passkey.html', {'error': failure.msg})
             return self.redirect_to_error(str(e))
 
         if not user:
             return self.redirect_to_error(_('Auth failed'))
+
+        if mfa_user is not None:
+            self.mark_mfa_ok(MFAType.Passkey.value, mfa_user)
+            if request.session.pop(OTP_BIND_AFTER_MFA_SESSION_KEY, None):
+                return redirect('authentication:user-otp-enable-start')
+            return self.redirect_to_guard_view()
 
         confirm_mfa = request.session.get('passkey_confirm_mfa')
         # 如果开启了安全模式，Passkey 不能作为 MFA

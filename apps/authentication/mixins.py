@@ -320,6 +320,11 @@ class MFAMixin:
     get_user_from_session: Callable
     get_request_ip: Callable
 
+    @staticmethod
+    def is_oidc_login_mfa(session):
+        return (session.get('auth_mfa_required') and
+                session.get(BACKEND_SESSION_KEY) == settings.AUTH_BACKEND_OIDC_CODE)
+
     def _get_mfa_bind_url(self, user):
         for backend in user.get_user_mfa_backends(user):
             url = backend.get_enable_url()
@@ -369,6 +374,7 @@ class MFAMixin:
         raise errors.MFARequiredError(mfa_types=tuple(active_mfa_names))
 
     def mark_mfa_ok(self, mfa_type, user):
+        self.request.session.pop('oidc_passkey_mfa', None)
         self.request.session['auth_mfa'] = 1
         self.request.session['auth_mfa_username'] = user.username
         self.request.session['auth_mfa_time'] = time.time()
@@ -377,7 +383,8 @@ class MFAMixin:
         MFABlockUtils(user.username, self.get_request_ip()).clean_failed_count()
 
     def clean_mfa_mark(self):
-        keys = ['auth_mfa', 'auth_mfa_time', 'auth_mfa_required', 'auth_mfa_type', 'auth_mfa_username']
+        keys = ['auth_mfa', 'auth_mfa_time', 'auth_mfa_required', 'auth_mfa_type', 'auth_mfa_username',
+                'oidc_passkey_mfa']
         for k in keys:
             self.request.session.pop(k, '')
 

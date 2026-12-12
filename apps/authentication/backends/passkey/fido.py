@@ -75,8 +75,10 @@ def get_server(request=None):
     return Fido2Server(rp)
 
 
-def get_user_credentials(username):
+def get_user_credentials(username, *, active_only=False):
     user_passkeys = Passkey.objects.filter(user__username=username)
+    if active_only:
+        user_passkeys = user_passkeys.filter(is_active=True)
     return [AttestedCredentialData(websafe_decode(uk.token)) for uk in user_passkeys]
 
 
@@ -126,7 +128,7 @@ def register_complete(request):
     return passkey
 
 
-def auth_begin(request):
+def auth_begin(request, *, mfa_user=None):
     server = get_server(request)
     credentials = []
 
@@ -134,24 +136,34 @@ def auth_begin(request):
     if request.user.is_authenticated:
         username = request.user.username
     if username:
-        credentials = get_user_credentials(username)
+        credentials = get_user_credentials(username, active_only=mfa_user is not None)
     auth_data, state = server.authenticate_begin(credentials)
-    request.session['fido2_state'] = state
+    if mfa_user is not None:
+        request.session['oidc_passkey_mfa'] = (str(mfa_user.pk), state)
+    else:
+        request.session['fido2_state'] = state
     return auth_data
 
 
-def auth_complete(request):
+def auth_complete(request, *, mfa_user=None):
     server = get_server(request)
-    data = request.data.get("passkeys")
-    data = json.loads(data)
-    cid = data['id']
+    keys = Passkey.objects.filter(is_active=True)
+    if mfa_user is not None:
+        owner, state = request.session.pop('oidc_passkey_mfa', (None, None))
+        if not state or owner != str(mfa_user.pk):
+            raise ValueError(_('Auth failed'))
+        keys = keys.filter(user=mfa_user)
+    else:
+        state = request.session.get('fido2_state')
+    data = json.loads(request.data.get("passkeys") or '{}')
+    if not isinstance(data, dict) or not data.get('id'):
+        raise ValueError(_('Auth failed'))
 
-    key = Passkey.objects.filter(credential_id=cid, is_active=True).first()
+    key = keys.filter(credential_id=data['id']).first()
     if not key:
         raise ValueError(_("This key is not registered"))
 
     credentials = [AttestedCredentialData(websafe_decode(key.token))]
-    state = request.session.get('fido2_state')
     server.authenticate_complete(state, credentials=credentials, response=data)
 
     request.session["passkey"] = '{}_{}'.format(key.id, key.name)
