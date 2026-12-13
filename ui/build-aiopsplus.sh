@@ -4,10 +4,11 @@ set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export VERSION=v5.2.1-ce.2 HUSKY=0
+export VERSION=v5.2.1-ce.5 HUSKY=0
 git clone -q --depth 1 --branch v5.2.1 "${LINA_REPO:-https://github.com/jumpserver/lina.git}" "$tmp/src"
 cd "$tmp/src"
 git apply "$here/lina-v5.2.1.patch"
+cp "$here/AIOpsReminder.vue" src/layout/
 cp "$here/AIOpsBinding.vue" src/views/profile/Security/
 corepack yarn install --immutable
 corepack yarn lint

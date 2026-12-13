@@ -15,14 +15,22 @@ index fb22f18..2745dba 100644
            this.subTypeSelected = defaultSubType.name
            this.inputPlaceholder = defaultSubType.placeholder
 diff --git a/src/i18n/langs/en.json b/src/i18n/langs/en.json
-index 3e9e690..e3dd40a 100644
+index 3e9e690..7ec629e 100644
 --- a/src/i18n/langs/en.json
 +++ b/src/i18n/langs/en.json
-@@ -4060,7 +4060,23 @@
+@@ -4060,7 +4060,31 @@
      "PasswordUpdated": "Lock password saved. You are still signed in; use the new password next time you unlock.",
      "ResetDefault": "Reset to default"
    },
 +  "AIOpsBinding": {
++    "snooze": "Do not remind me for six months",
++    "saveFailed": "Could not save your reminder preference. Please try again.",
++    "title": "Link AIOps+ single sign-on",
++    "reminder": "Use your NJU email to sign in to this JumpServer account and keep your username and server access.",
++    "steps": "In Security settings, choose “Link AIOps+ single sign-on” and verify your identity. You can sign up for AIOps+ while linking.",
++    "go": "Go to linking",
++    "later": "Maybe later",
++    "interval": "We’ll remind you every 7 days until you link.",
 +    "account": "JumpServer account",
 +    "loading": "Checking your account…",
 +    "button": "Link AIOps+ single sign-on",
@@ -43,14 +51,22 @@ index 3e9e690..e3dd40a 100644
      "Client": "Client",
      "Web": "Web",
 diff --git a/src/i18n/langs/zh.json b/src/i18n/langs/zh.json
-index 72223eb..720fd05 100644
+index 72223eb..fa39b35 100644
 --- a/src/i18n/langs/zh.json
 +++ b/src/i18n/langs/zh.json
-@@ -4054,7 +4054,23 @@
+@@ -4054,7 +4054,31 @@
      "PasswordUpdated": "锁屏密码已保存，当前登录保持有效，下次解锁请使用新密码。",
      "ResetDefault": "重置为默认值"
    },
 +  "AIOpsBinding": {
++    "snooze": "未来半年内不再提醒我",
++    "saveFailed": "未能保存提醒设置，请稍后重试。",
++    "title": "绑定 AIOps+ 单点登录",
++    "reminder": "绑定后，可用南大邮箱登录当前 JumpServer 账号，原用户名和服务器权限保持不变。",
++    "steps": "在安全设置中点击「绑定 AIOps+ 单点登录」，按提示验证身份。还没有 AIOps+ 账号？可在绑定时点击「注册」。",
++    "go": "去绑定",
++    "later": "稍后再说",
++    "interval": "未绑定时，每 7 天提醒一次。",
 +    "account": "当前 JumpServer 账号",
 +    "loading": "正在检查绑定状态…",
 +    "button": "绑定 AIOps+ 单点登录",
@@ -70,6 +86,34 @@ index 72223eb..720fd05 100644
      "Title": "安全设置",
      "Client": "客户端",
      "Web": "Web 端",
+diff --git a/src/layout/index.vue b/src/layout/index.vue
+index 6df01f6..155eca1 100644
+--- a/src/layout/index.vue
++++ b/src/layout/index.vue
+@@ -11,11 +11,13 @@
+     <div :class="{ hasTagsView: needTagsView }" class="main-container">
+       <NavLeft class="sidebar-container disabled-when-print" />
+       <app-main />
++      <AIOpsReminder />
+     </div>
+   </div>
+ </template>
+
+ <script>
++import AIOpsReminder from './AIOpsReminder.vue'
+ import AppMain from './components/AppMain.vue'
+ import NavHeader from './components/NavHeader/index.vue'
+ import NavLeft from './components/NavLeft/index.vue'
+@@ -27,7 +29,8 @@ export default {
+   components: {
+     NavLeft,
+     NavHeader,
+-    AppMain
++    AppMain,
++    AIOpsReminder
+   },
+   setup() {
+     useResizeHandler()
 diff --git a/src/views/profile/Security/index.vue b/src/views/profile/Security/index.vue
 index 8dbd937..2d9fe1a 100644
 --- a/src/views/profile/Security/index.vue

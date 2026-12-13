@@ -5,7 +5,7 @@ from django.conf import settings
 from rest_framework.routers import DefaultRouter
 
 from .. import api
-from ..backends.oidc.binding import BindingAPI
+from ..backends.oidc.binding import BindingAPI, BindingReminder
 from ..api.rdp_login import RDPLoginRedeemApi
 from ..api.client_login_session import (
     ClientSessionStatusView, ClientSessionRevokeView, ClientSessionUnlockView, ClientSessionLockView,
@@ -28,6 +28,7 @@ router.register('ssh-key', api.SSHkeyViewSet, 'ssh-key')
 router.register('access-tokens', api.AccessTokenViewSet, 'access-token')
 
 urlpatterns = [
+    path('aiops-binding/reminder/', BindingReminder.as_view(), name='aiops-binding-reminder'),
     path('aiops-binding/', BindingAPI.as_view(), name='aiops-binding'),
     path('web-session/status/', WebSessionStatusView.as_view(), name='web-session-status'),
     path('session-lock/lock/', WebSessionLockView.as_view(), name='web-session-lock'),

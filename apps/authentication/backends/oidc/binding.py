@@ -4,9 +4,12 @@ import secrets
 from urllib.parse import urlencode, urljoin
 
 import requests
+from dateutil.relativedelta import relativedelta
 from django.conf import settings
+from django.core.cache import cache
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -101,6 +104,30 @@ class BindingAPI(APIView):
             'prompt': 'consent',
         })
         return Response({'url': settings.AUTH_OPENID_PROVIDER_AUTHORIZATION_ENDPOINT + '?' + query})
+
+
+class BindingReminder(APIView):
+    authentication_classes = (SessionAuthentication,)
+    permission_classes = (IsValidUser,)
+
+    def post(self, request):
+        user = request.user
+        if not enabled(user) or user.is_superuser:
+            return Response({'show': False})
+        key = f'aiops-binding-reminder:{user.pk}'
+        if request.query_params.get('snooze') == '1':
+            now = timezone.localtime()
+            seconds = int((now + relativedelta(months=6) - now).total_seconds())
+            return Response({'show': False, 'saved': bool(cache.touch(key, timeout=seconds))})
+        try:
+            # Only a confirmed unlinked account can claim the next seven days.
+            # add is atomic across tabs, devices and Core workers.
+            if cache.get(key) or link(user) != 'available':
+                return Response({'show': False})
+            show = cache.add(key, True, timeout=7 * 24 * 60 * 60)
+        except (requests.RequestException, ValueError, KeyError):
+            show = False
+        return Response({'show': bool(show)})
 
 
 class BindingCallback(APIView):
