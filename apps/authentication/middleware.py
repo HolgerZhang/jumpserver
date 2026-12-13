@@ -49,7 +49,7 @@ class WebSessionLockMiddleware(MiddlewareMixin):
 def _is_oidc_passkey_mfa(request):
     if not mixins.MFAMixin.is_oidc_login_mfa(request.session):
         return False
-    # 此处在视图解析前执行，精确匹配验证页面和 WebAuthn 挑战、提交接口。
+    # 在解析视图前，按路径和请求方法匹配验证页、获取 Passkey 认证参数和提交签名的请求。
     return (
         (request.method == 'GET' and request.path_info == reverse('api-auth:passkey-login')) or
         (request.method in ('GET', 'POST') and request.path_info == reverse('api-auth:passkey-auth'))

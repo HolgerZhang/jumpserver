@@ -16,9 +16,10 @@ from common.api import JMSModelViewSet
 from .fido import register_begin, register_complete, auth_begin, auth_complete
 from .models import Passkey
 from .serializer import PasskeySerializer
-from ...const import ConfirmType, MFAType, OTP_BIND_AFTER_MFA_SESSION_KEY
+from ...const import ConfirmType, MFAType
 from ...permissions import UserConfirmation
 from ...views import FlashMessageMixin
+from ...views.mfa import _mfa_success_redirect
 
 
 class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
@@ -73,7 +74,11 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
             if (not mfa_user.is_authenticated or str(mfa_user.pk) != request.session.get(SESSION_KEY)
                     or not mfa_user.is_valid
                     or not mfa_user.get_active_mfa_backend_by_type(MFAType.Passkey.value)
-                    or self.check_mfa_is_block(mfa_user.username, self.get_request_ip(), raise_exception=False)):
+                    or self.check_mfa_is_block(mfa_user.username, self.get_request_ip(), raise_exception=False)
+                    or (request.method == 'GET' and not self.get_queryset().filter(is_active=True).exists())):
+                request.session.pop('fido2_state', None)
+                if request.method == 'GET':
+                    return JsonResponse({'error': _('Auth failed')}, status=403)
                 return redirect('authentication:login-mfa')
 
         confirm_user_id = request.session.get('passkey_confirm_mfa')
@@ -87,7 +92,8 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
 
         if request.method == 'GET':
             # MFA 确认与登录保持一致：使用可发现凭证（空 allowCredentials）
-            auth_data = auth_begin(request, discoverable=bool(confirm_user_id), mfa_user=mfa_user)
+            discoverable = bool(confirm_user_id) or mfa_user is not None
+            auth_data = auth_begin(request, discoverable=discoverable, mfa_user=mfa_user)
             return JsonResponse(dict(auth_data))
 
         try:
@@ -106,9 +112,7 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
 
         if mfa_user is not None:
             self.mark_mfa_ok(MFAType.Passkey.value, mfa_user)
-            if request.session.pop(OTP_BIND_AFTER_MFA_SESSION_KEY, None):
-                return redirect('authentication:user-otp-enable-start')
-            return self.redirect_to_guard_view()
+            return _mfa_success_redirect(request)
 
         if confirm_user_id:
             # 可发现凭证可能选到其他用户的钥匙，必须校验归属当前登录用户

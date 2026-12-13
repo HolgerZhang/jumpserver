@@ -17,6 +17,18 @@ logger = get_logger(__name__)
 __all__ = ['UserLoginMFAView', 'UserLoginMFAFaceView']
 
 
+def _otp_enable_url(request):
+    url = reverse('authentication:user-otp-enable-start')
+    query = request.GET.urlencode()
+    return f'{url}?{query}' if query else url
+
+
+def _mfa_success_redirect(request):
+    if request.session.pop(OTP_BIND_AFTER_MFA_SESSION_KEY, None):
+        return redirect(_otp_enable_url(request))
+    return redirect_to_guard_view('mfa_ok', request.GET.urlencode())
+
+
 class UserLoginMFAView(mixins.AuthMixin, FormView):
     template_name = 'authentication/login_mfa.html'
     form_class = forms.UserCheckOtpCodeForm
@@ -35,13 +47,6 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
 
         return super().get(*args, **kwargs)
 
-    def _get_otp_enable_url(self):
-        url = reverse('authentication:user-otp-enable-start')
-        query_string = self.request.GET.urlencode()
-        if query_string:
-            url = f'{url}?{query_string}'
-        return url
-
     @staticmethod
     def _has_active_mfa_except_otp(user):
         return any(
@@ -59,7 +64,7 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
     def _handle_inactive_otp(self, form, user):
         self.request.session[OTP_BIND_AFTER_MFA_SESSION_KEY] = 1
         if not self._has_active_mfa_except_otp(user):
-            return redirect(self._get_otp_enable_url())
+            return redirect(_otp_enable_url(self.request))
 
         form.add_error(
             'code',
@@ -91,11 +96,7 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
             self._do_check_user_mfa(code, mfa_type)
             user, ip = self.get_user_from_session(), self.get_request_ip()
             MFABlockUtils(user.username, ip).clean_failed_count()
-            if self.request.session.pop(OTP_BIND_AFTER_MFA_SESSION_KEY, None):
-                return redirect(self._get_otp_enable_url())
-
-            query_string = self.request.GET.urlencode()
-            return redirect_to_guard_view('mfa_ok', query_string)
+            return _mfa_success_redirect(self.request)
         except (errors.MFAFailedError, errors.BlockMFAError) as e:
             form.add_error('code', e.msg)
             return super().form_invalid(form)

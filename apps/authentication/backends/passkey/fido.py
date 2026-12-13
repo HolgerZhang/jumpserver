@@ -75,10 +75,8 @@ def get_server(request=None):
     return Fido2Server(rp)
 
 
-def get_user_credentials(username, *, active_only=False):
+def get_user_credentials(username):
     user_passkeys = Passkey.objects.filter(user__username=username)
-    if active_only:
-        user_passkeys = user_passkeys.filter(is_active=True)
     return [AttestedCredentialData(websafe_decode(uk.token)) for uk in user_passkeys]
 
 
@@ -140,7 +138,7 @@ def auth_begin(request, discoverable=False, *, mfa_user=None):
     credentials = []
 
     if not discoverable and request.user.is_authenticated:
-        credentials = get_user_credentials(request.user.username, active_only=mfa_user is not None)
+        credentials = get_user_credentials(request.user.username)
     auth_data, state = server.authenticate_begin(credentials)
     if mfa_user is not None:
         state['oidc_mfa_user_id'] = str(mfa_user.pk)
